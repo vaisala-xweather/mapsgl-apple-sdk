@@ -39,11 +39,7 @@ struct CustomLightningStylesExample: View {
             config.layer.paint.circle.radius = .constant(5)
 
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .lightningStrikes
-                )
-                try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+                try mapController.addWeatherLayer(config: config)
             } catch {
                 print("Failed to add the lightning strikes layer: \(error)")
             }

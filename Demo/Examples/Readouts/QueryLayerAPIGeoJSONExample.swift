@@ -52,11 +52,7 @@ struct QueryLayerAPIGeoJSONExample: View {
 
             do {
                 // The layer being sampled has to be present, though it need not be visible.
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .temperatures
-                )
-                try mapController.addWeatherLayer(for: .temperatures, beforeId: beforeId)
+                try mapController.addWeatherLayer(for: .temperatures)
 
                 // The values would otherwise fight the basemap's own place names.
                 DemoMapProvider.setPlaceLabelLayersVisible(false, for: mapController)

@@ -48,7 +48,10 @@ struct ExampleControlGroup<Content: View>: View {
 extension View {
     /// The panel's visual treatment on its own, for a control that needs its own
     /// surface rather than a slot in the shared panel.
-    func exampleControlSurface() -> some View {
+    ///
+    /// `horizontalPadding` insets the content from the surface's edges; pass `0` for
+    /// content that carries its own inset, such as ``TimelineView``.
+    func exampleControlSurface(horizontalPadding: CGFloat = XWSpace.x4) -> some View {
         Group {
             // Screenshots for the documentation show what an example draws, not the
             // controls for driving it. See ``ExampleCaptureMode``.
@@ -56,8 +59,10 @@ extension View {
                 EmptyView()
             } else {
                 self
+                    // Sliders, toggles and buttons take the accent.
+                    .tint(XWColor.accent)
                     .xwOverlayCard(
-                        horizontalPadding: XWSpace.x4,
+                        horizontalPadding: horizontalPadding,
                         verticalPadding: XWSpace.x3
                     )
                     .padding(.horizontal, XWSpace.x4)

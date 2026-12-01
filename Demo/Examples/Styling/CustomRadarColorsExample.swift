@@ -112,11 +112,7 @@ struct CustomRadarColorsExample: View {
         }
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .radar
-            )
-            try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+            try mapController.addWeatherLayer(config: config)
         } catch {
             print("Failed to add the radar layer: \(error)")
         }

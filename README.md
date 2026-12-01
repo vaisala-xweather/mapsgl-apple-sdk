@@ -62,8 +62,9 @@ The demo opens on a browser of focused examples, each one a single Swift file un
 `Demo/Examples/` that you can read start to finish and lift into your own app. They are
 grouped into:
 
-- **Explore** — the weather layer explorer: every layer the SDK ships, with timeline
-  playback, legends and the data inspector.
+- **Explore** — the weather layer explorer: every layer the SDK ships, including each
+  forecast model's layers grouped by model, with timeline playback, legends and the
+  data inspector.
 - **Getting Started** — a minimal weather map, and the same map driven from UIKit.
 - **Styling Weather Layers** — color scales, draw ranges and particle settings on the
   built-in layers, including purpose-built maps such as frost and freeze categories.

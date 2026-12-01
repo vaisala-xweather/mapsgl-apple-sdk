@@ -3,6 +3,7 @@
 //  Demo
 //
 
+import CoreLocation
 import SwiftUI
 
 /// One entry in the demo app's example browser.
@@ -28,6 +29,11 @@ struct Example: Identifiable {
     /// `scripts/export-example-docs` skips it.
     let isDocumented: Bool
 
+    /// Where a documentation screenshot opens the data inspector, or `nil` to leave
+    /// it closed. `-exampleInspect` on the command line takes precedence. See
+    /// ``ExampleCaptureMode``.
+    let captureInspect: CLLocationCoordinate2D?
+
     /// Builds the example's screen. Called each time the row is opened.
     let destination: () -> AnyView
 
@@ -38,12 +44,14 @@ struct Example: Identifiable {
         title: String,
         summary: String,
         isDocumented: Bool = true,
+        captureInspect: CLLocationCoordinate2D? = nil,
         @ViewBuilder destination: @escaping () -> Content
     ) {
         self.slug = slug
         self.title = title
         self.summary = summary
         self.isDocumented = isDocumented
+        self.captureInspect = captureInspect
         self.destination = { AnyView(destination()) }
     }
 

@@ -35,11 +35,7 @@ struct PreloadAnimationDataExample: View {
             mapController.animationOptions.shouldPauseWhileLoading = pausesWhileLoading
 
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .windSpeeds
-                )
-                try mapController.addWeatherLayer(for: .windSpeeds, beforeId: beforeId)
+                try mapController.addWeatherLayer(for: .windSpeeds)
             } catch {
                 print("Failed to add the wind speeds layer: \(error)")
             }

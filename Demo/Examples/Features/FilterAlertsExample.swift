@@ -114,11 +114,7 @@ struct FilterAlertsExample: View {
         }
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .alerts
-            )
-            try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+            try mapController.addWeatherLayer(config: config)
         } catch {
             print("Failed to add the alerts layer: \(error)")
         }

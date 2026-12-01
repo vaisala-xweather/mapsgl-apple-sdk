@@ -61,17 +61,6 @@ enum DemoMapProvider {
         mapView.camera.fly(to: .init(center: coordinate, zoom: zoom))
     }
 
-    /// Layer id that a weather layer for `layerCode` should be inserted below, or `nil` to insert it above every existing layer.
-    ///
-    /// Data-query text layers are inserted at the top of the stack so their values draw over the base style's own
-    /// vector content (roads, boundaries, labels) rather than underneath it.
-    static func weatherLayerInsertBeforeId(
-        for mapController: DemoMapController,
-        layerCode: WeatherService.LayerCode
-    ) -> String? {
-        layerCode.isDataQueryTextLayer ? nil : defaultWeatherLayerInsertBeforeId(for: mapController)
-    }
-
     /// Shows or hides the base style's place-name/POI label layers, i.e. the symbol layers that carry a text field.
     static func setPlaceLabelLayersVisible(_ visible: Bool, for mapController: DemoMapController) {
         let map = mapController.map
@@ -83,17 +72,6 @@ enum DemoMapProvider {
 
             try? map.setLayerProperty(for: layer.id, property: "visibility", value: visible ? "visible" : "none")
         }
-    }
-
-    static func defaultWeatherLayerInsertBeforeId(for mapController: DemoMapController) -> String? {
-        return mapController.map.allLayerIdentifiers.first { layer in
-            guard layer.type == .symbol else {
-                return false
-            }
-
-            let textField = mapController.map.layerProperty(for: layer.id, property: "text-field").value
-            return !(textField is NSNull)
-        }?.id
     }
 }
 

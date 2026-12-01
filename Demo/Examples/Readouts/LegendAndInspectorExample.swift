@@ -21,11 +21,7 @@ struct LegendAndInspectorExample: View {
         ExampleMapView(zoom: 4.0) { mapController, subscriptions in
             for code in [WeatherService.LayerCode.temperatures, .windParticles] {
                 do {
-                    let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                        for: mapController,
-                        layerCode: code
-                    )
-                    try mapController.addWeatherLayer(for: code, beforeId: beforeId)
+                    try mapController.addWeatherLayer(for: code)
                 } catch {
                     print("Failed to add \(code.rawValue): \(error)")
                 }

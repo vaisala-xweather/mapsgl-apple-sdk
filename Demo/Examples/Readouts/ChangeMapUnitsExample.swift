@@ -44,11 +44,7 @@ struct ChangeMapUnitsExample: View {
             // which is what makes a units change visible on the map itself.
             for code in [WeatherService.LayerCode.windSpeeds, .windSpeedsText] {
                 do {
-                    let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                        for: mapController,
-                        layerCode: code
-                    )
-                    try mapController.addWeatherLayer(for: code, beforeId: beforeId)
+                    try mapController.addWeatherLayer(for: code)
                 } catch {
                     print("Failed to add \(code.rawValue): \(error)")
                 }

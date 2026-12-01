@@ -17,23 +17,34 @@ struct TimelineView: View {
     @Binding var currentDate: Date
     @Binding var selectedSpeed: Double
     @Binding var isPlaying: Bool
-    @Binding var isLoading: Bool
+    var isLoading: Bool = false
     @Binding var isPreloadEnabled: Bool
+
+    /// The zone the readout is shown in, named after the date — "UTC" for a zone with no
+    /// offset from it. `nil` shows the device's own zone, unnamed.
+    var timeZone: TimeZone? = nil
+
+    /// Called with `true` when a drag on the scrub bar begins and `false` when it ends.
+    var onScrubbingChanged: ((Bool) -> Void)? = nil
 
     @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: XWSpace.x3) {
-            Slider(value: $timelinePosition, in: 0...1)
-                .tint(XWColor.accent)
-                .padding(.horizontal, XWSpace.x4)
+            Slider(value: $timelinePosition, in: 0...1) { isEditing in
+                onScrubbingChanged?(isEditing)
+            }
+            .tint(XWColor.accent)
+            .padding(.horizontal, XWSpace.x4)
 
             HStack(spacing: XWSpace.x3) {
                 VStack(alignment: .leading, spacing: XWSpace.x1) {
-                    Text(currentDate, formatter: Self.timeFormatter)
+                    // Formatted to a string first: `Text(_:format:)` takes the time zone
+                    // from the environment, not from the format style.
+                    Text(currentDate.formatted(timeStyle))
                         .xwDataDisplay()
                         .foregroundStyle(XWColor.textPrimary)
-                    Text(currentDate, formatter: Self.dateFormatter)
+                    Text(dateLine)
                         .xwOverline()
                 }
 
@@ -77,19 +88,23 @@ struct TimelineView: View {
         }
     }
 
-    // MARK: Date Formatters
+    // MARK: Date Formatting
 
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "h:mm a"
-        return f
-    }()
+    private var timeStyle: Date.FormatStyle {
+        Date.FormatStyle(timeZone: timeZone ?? .current).hour().minute()
+    }
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "E, MMM d"
-        return f
-    }()
+    private var dateLine: String {
+        let date = currentDate.formatted(
+            Date.FormatStyle(timeZone: timeZone ?? .current).weekday(.abbreviated).month(.abbreviated).day()
+        )
+        guard let timeZone else {
+            return date
+        }
+        // `TimeZone(identifier: "UTC")` reports its identifier as "GMT".
+        let name = timeZone.secondsFromGMT() == 0 ? "UTC" : timeZone.identifier
+        return "\(date) · \(name)"
+    }
 }
 
 /// The timeline's settings: the range it covers, how fast it plays, and whether it
@@ -248,7 +263,7 @@ struct TimelineSettingsView: View {
         currentDate: .constant(Date()),
         selectedSpeed: .constant(1.0),
         isPlaying: .constant(false),
-        isLoading: .constant(true),
+        isLoading: true,
         isPreloadEnabled: .constant(false)
     )
     .padding(XWSpace.x4)

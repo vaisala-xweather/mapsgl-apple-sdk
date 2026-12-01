@@ -29,10 +29,11 @@ import SwiftUI
 /// - **The controller has to be let go of.** It owns the map, so the model detaches
 ///   it when the screen goes away, and its observers hold it weakly.
 ///
-/// `addWeatherLayer(for:beforeId:)` builds the layer's source, paint, legend and
-/// inspector formatting from the weather spec, so one call per layer is enough.
-/// Layers stack in the order they are added — radar first, then alert outlines over
-/// it — and `beforeId` keeps the base map's place labels above both.
+/// `addWeatherLayer(for:)` builds the layer's source, paint, legend and inspector
+/// formatting from the weather spec, so one call per layer is enough. No placement
+/// argument is needed: each layer lands in its own ordering slot — radar under the
+/// base map's boundaries, alert outlines over them, text labels above those — so
+/// paint order follows the layers' kinds rather than the order they were added.
 struct DisplayAWeatherMapExample: View {
     @StateObject private var model = WeatherMapModel()
 
@@ -91,11 +92,7 @@ final class WeatherMapModel: ObservableObject {
     private func addWeatherLayers(to mapController: DemoMapController) {
         for code in [WeatherService.LayerCode.radar, .alertsOutline] {
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: code
-                )
-                try mapController.addWeatherLayer(for: code, beforeId: beforeId)
+                try mapController.addWeatherLayer(for: code)
             } catch {
                 print("Failed to add \(code.rawValue): \(error)")
             }

@@ -53,11 +53,7 @@ struct FrostFreezeLayerExample: View {
             config.presentation?.title = "Frost/Freeze"
 
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .temperatures
-                )
-                try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+                try mapController.addWeatherLayer(config: config)
             } catch {
                 print("Failed to add the frost/freeze layer: \(error)")
             }

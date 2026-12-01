@@ -57,11 +57,7 @@ final class WeatherMapViewController: UIViewController {
         }
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .temperatures
-            )
-            try mapController.addWeatherLayer(for: .temperatures, beforeId: beforeId)
+            try mapController.addWeatherLayer(for: .temperatures)
         } catch {
             print("Failed to add the temperatures layer: \(error)")
         }

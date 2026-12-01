@@ -31,6 +31,30 @@ extension MapboxMaps.StyleManager {
 		}
 	}
 	
+	/// The bottom-most administrative boundary layer id in the loaded style, or `nil` when it
+	/// has none — the default ceiling for the ``SlotId/underlay`` slot on a classic style. A
+	/// Mapbox Standard style does not expose its basemap layers, so this reports `nil` there.
+	///
+	/// Style order is bottom → top, so the first match wins.
+	///
+	/// - Parameter excludedIds: Layer ids to skip.
+	func bottomMostAdminBoundaryLayerId(excluding excludedIds: Set<String> = []) -> String? {
+		// `LayerInfo` carries only an id and a type, so the source layer costs a property read
+		// per candidate. Only boundary lines and water polygons are of interest, so reading it
+		// for lines and fills bounds that to a fraction of the style.
+		let refs = self.allLayerIdentifiers.map { info in
+			let readsSourceLayer = info.type == .line || info.type == .fill
+			return StyleLayerRef(
+				id: info.id,
+				type: info.type.rawValue,
+				sourceLayer: readsSourceLayer
+					? self.layerProperty(for: info.id, property: "source-layer").value as? String
+					: nil
+			)
+		}
+		return StyleLayerRef.bottomMostAdminBoundaryId(in: refs, excluding: excludedIds)
+	}
+	
 	public func layerStyleColorValue(id: String, property: String) -> MapsGLMaps.StyleValue<UIColor>? {
 		guard layerExists(withId: id) else { return nil }
 

@@ -21,6 +21,7 @@ struct LayerBrowserExample : View {
 	@StateObject var dataModel = WeatherLayersModel(selectedLayerCodes: ExampleCaptureMode.layerCodes.map(Set.init) ?? [ .windParticles ])
 	@State private var isSidebarVisible = (UIDevice.current.userInterfaceIdiom == .phone) ? false : true
     @State private var isLegendShown = false
+    @State private var isDayNightShown = false
 
     // The playhead, the time it is showing and the load state are driven by map
     // events rather than by the user, so they live on ``Coordinator``.
@@ -89,6 +90,7 @@ struct LayerBrowserExample : View {
 				return
 			}
 			self.mapController = mapController
+			ExampleCaptureMode.didAttach(mapController)
 			self.flyToLocation = flyToLocation
 			self.detacher = ExampleMapDetacher(mapController)
 
@@ -98,10 +100,12 @@ struct LayerBrowserExample : View {
 
 			mapController.onLoadStart.observe { [weak self] in
 				self?.isLoading = true
+				ExampleCaptureMode.didChangeLoadState(isLoading: true)
 			}.store(in: &eventSubscriptions)
 
 			mapController.onLoadComplete.observe { [weak self] in
 				self?.isLoading = false
+				ExampleCaptureMode.didChangeLoadState(isLoading: false)
 			}.store(in: &eventSubscriptions)
 
 			// Set up timeline range and event observers
@@ -157,9 +161,9 @@ struct LayerBrowserExample : View {
 
 			// Construct the configuration for and add any layers that are newly selected.
 
-			// Each layer is inserted above the last, so the order additions are applied
-			// in is the order they stack. A `Set` has none; sorting gives the same
-			// stack on every launch, and the one a capture asked for.
+			// Each layer lands in its kind's ordering slot, and layers sharing a slot
+			// stack in the order they were added. A `Set` has none; sorting gives the
+			// same stack on every launch, and the one a capture asked for.
 			let layerCodesToAdd = selectedLayerCodes.subtracting(activeLayerCodes)
 				.sorted { ExampleCaptureMode.stackRank(of: $0) < ExampleCaptureMode.stackRank(of: $1) }
 			if !layerCodesToAdd.isEmpty {
@@ -168,8 +172,7 @@ struct LayerBrowserExample : View {
 				for code in layerCodesToAdd {
 					do {
 						if let layer = WeatherLayerCatalog.shared.layersByCode[code] {
-							let beforeLayerId = DemoMapProvider.weatherLayerInsertBeforeId(for: mapController, layerCode: code)
-							try mapController.addWeatherLayer(for: layer.code, beforeId: beforeLayerId)
+							try mapController.addWeatherLayer(for: layer.code)
 						}
 					} catch {
 						_logger.error("Failed to add weather layer: \(error)")
@@ -224,29 +227,31 @@ struct LayerBrowserExample : View {
             .dataInspectorOverlay(mapControllerProvider: { coordinator.mapController })
             .ignoresSafeArea()
 
-            HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    // Clears the floating back button ``ExampleContainer`` draws.
-                    layersButton
-                        .padding(.top, ExampleChrome.controlsTopInset)
-                        .padding(.horizontal, ExampleChrome.horizontalPadding)
-                    legendButton
-                        .padding(.top, XWSpace.x2)
-                        .padding(.horizontal, ExampleChrome.horizontalPadding)
+            if !ExampleCaptureMode.hidesControls {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        // Clears the floating back button ``ExampleContainer`` draws.
+                        layersButton
+                            .padding(.top, ExampleChrome.controlsTopInset)
+                            .padding(.horizontal, ExampleChrome.horizontalPadding)
+                        dayNightButton
+                            .padding(.top, XWSpace.x2)
+                            .padding(.horizontal, ExampleChrome.horizontalPadding)
+                        legendButton
+                            .padding(.top, XWSpace.x2)
+                            .padding(.horizontal, ExampleChrome.horizontalPadding)
+                        Spacer()
+                    }
                     Spacer()
-                }
-                Spacer()
-                VStack(spacing: 0) {
-                    // Sits on the back button's row, opposite it.
-                    currentLocationButton
-                        .padding(.top, ExampleChrome.topPadding)
-                        .padding(.horizontal, ExampleChrome.horizontalPadding)
-                    Spacer()
+                    VStack(spacing: 0) {
+                        // Sits on the back button's row, opposite it.
+                        currentLocationButton
+                            .padding(.top, ExampleChrome.topPadding)
+                            .padding(.horizontal, ExampleChrome.horizontalPadding)
+                        Spacer()
+                    }
                 }
             }
-
-            LayerSidebarView(dataModel: dataModel,
-                        isSidebarVisible: $isSidebarVisible)
         }
     }
 
@@ -300,7 +305,7 @@ struct LayerBrowserExample : View {
             currentDate: $coordinator.currentDate,
             selectedSpeed: speedFactorBinding,
             isPlaying: isPlayingBinding,
-            isLoading: $coordinator.isLoading,
+            isLoading: coordinator.isLoading,
             isPreloadEnabled: $coordinator.isPreloadEnabled
         )
 
@@ -318,14 +323,16 @@ struct LayerBrowserExample : View {
                                     .frame(maxWidth: 360)
                                     .padding([.bottom, .trailing], XWSpace.x6)
                             }
-                            timeline
-                                .frame(maxWidth: 360)
-                                .xwOverlayCard(
-                                    horizontalPadding: XWSpace.x2,
-                                    verticalPadding: XWSpace.x2
-                                )
-                                .padding([.bottom, .trailing], XWSpace.x4)
-                                .zIndex(1)
+                            if !ExampleCaptureMode.hidesControls {
+                                timeline
+                                    .frame(maxWidth: 360)
+                                    .xwOverlayCard(
+                                        horizontalPadding: XWSpace.x2,
+                                        verticalPadding: XWSpace.x2
+                                    )
+                                    .padding([.bottom, .trailing], XWSpace.x4)
+                                    .zIndex(1)
+                            }
                         }
                     }
                 }
@@ -347,9 +354,11 @@ struct LayerBrowserExample : View {
                             }
                         }
                     }
-                    timeline
-                        .background(XWColor.backgroundPrimary)
-                        .overlay(alignment: .top) { XWDivider(color: XWColor.border) }
+                    if !ExampleCaptureMode.hidesControls {
+                        timeline
+                            .background(XWColor.backgroundPrimary)
+                            .overlay(alignment: .top) { XWDivider(color: XWColor.border) }
+                    }
                 }
             }
 
@@ -368,6 +377,26 @@ struct LayerBrowserExample : View {
         })
         .xwShadow(XWShadow.md)
         .accessibilityLabel("Weather layers")
+	}
+
+	/// Shades the night side of the map in twilight bands that follow the timeline.
+	var dayNightButton: some View {
+        CircularIconButton(
+            systemName: isDayNightShown ? "moon.stars.fill" : "moon.stars",
+            foregroundColor: isDayNightShown ? XWColor.accent : XWColor.textPrimary,
+            action: {
+                guard let mapController = coordinator.mapController else { return }
+                isDayNightShown.toggle()
+                if isDayNightShown {
+                    mapController.addDayNightOverlay(opacity: 0.8)
+                } else {
+                    mapController.removeDayNightOverlay()
+                }
+            }
+        )
+        .xwShadow(XWShadow.md)
+        .accessibilityLabel("Day/night overlay")
+        .accessibilityAddTraits(isDayNightShown ? .isSelected : [])
 	}
 
 	var currentLocationButton: some View {

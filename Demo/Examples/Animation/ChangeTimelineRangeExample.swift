@@ -46,11 +46,7 @@ struct ChangeTimelineRangeExample: View {
     var body: some View {
         ExampleMapView(center: CLLocationCoordinate2D(latitude: 47, longitude: 20), zoom: 4) { mapController, subscriptions in
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .windParticles
-                )
-                try mapController.addWeatherLayer(for: .windParticles, beforeId: beforeId)
+                try mapController.addWeatherLayer(for: .windParticles)
             } catch {
                 print("Failed to add the wind particles layer: \(error)")
             }

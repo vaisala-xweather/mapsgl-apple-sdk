@@ -158,6 +158,7 @@ final class ExampleMapModel: ObservableObject {
         mapController.add(legendControl: XWLegendStyle.makeControl(colorScheme: colorScheme))
 
         self.mapController = mapController
+        ExampleCaptureMode.didAttach(mapController)
         self.flyTo = flyTo
         self.detacher = ExampleMapDetacher(mapController)
 
