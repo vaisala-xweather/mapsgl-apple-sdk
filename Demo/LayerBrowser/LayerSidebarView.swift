@@ -8,6 +8,9 @@ import SwiftUI
 
 /// The layer browser's slide-in panel: search across every weather layer, grouped
 /// into collapsible categories, with the active selection pinned at the top.
+///
+/// Model layers sit in their own Forecast Models group, one collapsible section per
+/// model, so a model's fields are found by picking the model first.
 struct LayerSidebarView : View {
 	@ObservedObject var dataModel: WeatherLayersModel
 	@Binding var isSidebarVisible: Bool
@@ -16,12 +19,19 @@ struct LayerSidebarView : View {
 
 	@State private var searchText = ""
 	@State private var expandedCategories: Set<WeatherLayerCategory> = [.popular]
+	@State private var isForecastModelsExpanded = false
+	@State private var expandedModels: Set<WeatherService.ModelCode> = []
 	@State private var isSelectionExpanded = false
+	@FocusState private var isSearchFieldFocused: Bool
 
 	var sideBarWidth: CGFloat = 320
 
 	private var sections: [WeatherLayerCatalog.Section] {
 		catalog.sections(matching: searchText)
+	}
+
+	private var modelSections: [WeatherLayerCatalog.ModelSection] {
+		catalog.modelSections(matching: searchText)
 	}
 
 	private var selectedLayers: [WeatherLayerItem] {
@@ -38,6 +48,13 @@ struct LayerSidebarView : View {
 				tapOutsideToClose
 			}
 			content
+		}
+		.onChange(of: isSidebarVisible) { isVisible in
+			// The panel slides off screen rather than leaving the hierarchy, so its
+			// search field would otherwise keep the keyboard up over the map.
+			if !isVisible {
+				isSearchFieldFocused = false
+			}
 		}
 	}
 
@@ -121,6 +138,7 @@ struct LayerSidebarView : View {
 				.foregroundStyle(XWColor.textTertiary)
 
 			TextField("Search layers", text: $searchText)
+				.focused($isSearchFieldFocused)
 				.textFieldStyle(.plain)
 				.font(XWFont.body)
 				.autocorrectionDisabled()
@@ -166,7 +184,9 @@ struct LayerSidebarView : View {
 								.listRowInsets(EdgeInsets())
 						} else {
 							ForEach(selectedLayers) { layer in
-								row(for: layer)
+								// Out of its model's section, a model layer's title alone
+								// doesn't say which model it draws from.
+								row(for: layer, showsModel: true)
 							}
 						}
 					} label: {
@@ -177,35 +197,21 @@ struct LayerSidebarView : View {
 				}
 			}
 
-			ForEach(sections) { section in
-				// Searching collapses the hierarchy: matches are worth seeing without
-				// a disclosure tap each.
-				let isExpanded = Binding(
-					get: { isSearching || expandedCategories.contains(section.category) },
-					set: { expanded in
-						guard !isSearching else { return }
-						if expanded {
-							expandedCategories.insert(section.category)
-						} else {
-							expandedCategories.remove(section.category)
-						}
-					}
-				)
+			let modelSections = self.modelSections
 
-				Section {
-					DisclosureGroup(isExpanded: isExpanded) {
-						ForEach(section.layers) { layer in
-							row(for: layer)
-						}
-					} label: {
-						sectionHeader(section.category.title, count: section.layers.count)
-					}
-					.listRowBackground(XWColor.backgroundPrimary)
-					.listRowSeparatorTint(XWColor.borderSubtle)
+			ForEach(sections) { section in
+				categorySection(section)
+
+				if section.category == .forecasts {
+					forecastModelsSection(modelSections)
 				}
 			}
 
-			if sections.isEmpty && isSearching {
+			if !sections.contains(where: { $0.category == .forecasts }) {
+				forecastModelsSection(modelSections)
+			}
+
+			if sections.isEmpty && modelSections.isEmpty && isSearching {
 				Text("No layers match “\(searchText)”.")
 					.xwSmall()
 					.foregroundStyle(XWColor.textSecondary)
@@ -220,6 +226,70 @@ struct LayerSidebarView : View {
 		.environment(\.defaultMinListRowHeight, 0)
 	}
 
+	private func categorySection(_ section: WeatherLayerCatalog.Section) -> some View {
+		Section {
+			DisclosureGroup(isExpanded: expansion(of: section.category, in: $expandedCategories)) {
+				ForEach(section.layers) { layer in
+					row(for: layer)
+				}
+			} label: {
+				sectionHeader(section.category.title, count: section.layers.count)
+			}
+			.listRowBackground(XWColor.backgroundPrimary)
+			.listRowSeparatorTint(XWColor.borderSubtle)
+		}
+	}
+
+	/// Every model layer, one collapsible section per model.
+	@ViewBuilder
+	private func forecastModelsSection(_ modelSections: [WeatherLayerCatalog.ModelSection]) -> some View {
+		if !modelSections.isEmpty {
+			let isExpanded = Binding(
+				get: { isSearching || isForecastModelsExpanded },
+				set: { expanded in
+					guard !isSearching else { return }
+					isForecastModelsExpanded = expanded
+				}
+			)
+
+			Section {
+				DisclosureGroup(isExpanded: isExpanded) {
+					ForEach(modelSections) { section in
+						DisclosureGroup(isExpanded: expansion(of: section.model, in: $expandedModels)) {
+							ForEach(section.layers) { layer in
+								row(for: layer)
+							}
+						} label: {
+							sectionHeader(section.title, count: section.layers.count)
+						}
+						.listRowBackground(XWColor.backgroundPrimary)
+						.listRowSeparatorTint(XWColor.borderSubtle)
+					}
+				} label: {
+					sectionHeader("Forecast Models", count: modelSections.reduce(0) { $0 + $1.layers.count })
+				}
+				.listRowBackground(XWColor.backgroundPrimary)
+				.listRowSeparatorTint(XWColor.borderSubtle)
+			}
+		}
+	}
+
+	/// Whether the group `id` is expanded. Searching collapses the hierarchy: matches
+	/// are worth seeing without a disclosure tap each.
+	private func expansion<ID : Hashable>(of id: ID, in expanded: Binding<Set<ID>>) -> Binding<Bool> {
+		Binding(
+			get: { isSearching || expanded.wrappedValue.contains(id) },
+			set: { isExpanded in
+				guard !isSearching else { return }
+				if isExpanded {
+					expanded.wrappedValue.insert(id)
+				} else {
+					expanded.wrappedValue.remove(id)
+				}
+			}
+		)
+	}
+
 	private func sectionHeader(_ title: String, count: Int) -> some View {
 		HStack(spacing: XWSpace.x2) {
 			Text(title)
@@ -231,9 +301,10 @@ struct LayerSidebarView : View {
 		}
 	}
 
-	private func row(for layer: WeatherLayerItem) -> some View {
+	private func row(for layer: WeatherLayerItem, showsModel: Bool = false) -> some View {
 		LayerRow(
 			layer: layer,
+			modelName: showsModel ? layer.model?.displayName : nil,
 			isSelected: dataModel.selectedLayerCodes.contains(layer.code)
 		) {
 			toggle(layer.code)
@@ -249,9 +320,11 @@ struct LayerSidebarView : View {
 	}
 }
 
-/// One layer in the browser: thumbnail, title, and its one-line description.
+/// One layer in the browser: thumbnail, title, and its one-line description, under
+/// the name of the model it draws from where the row's section doesn't already say.
 private struct LayerRow : View {
 	let layer: WeatherLayerItem
+	let modelName: String?
 	let isSelected: Bool
 	let onTap: () -> Void
 
@@ -260,6 +333,12 @@ private struct LayerRow : View {
 			thumbnail
 
 			VStack(alignment: .leading, spacing: XWSpace.x1) {
+				if let modelName {
+					Text(modelName)
+						.xwOverline()
+						.foregroundStyle(XWColor.textSecondary)
+				}
+
 				Text(layer.title)
 					.xwSubheader()
 					.foregroundStyle(XWColor.textPrimary)

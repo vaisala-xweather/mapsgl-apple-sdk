@@ -42,8 +42,14 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 	/// - Parameters:
 	///   - map: The map view instance.
 	///   - account: The associated Xweather account.
-	public convenience init(map: MapboxMaps.MapView, account: XweatherAccount) {
-		self.init(map: map.mapboxMap, window: map.window, account: account)
+	///   - slotOptions: Configuration for the layer-ordering slots. See
+	///     ``MapController/init(map:window:account:slotOptions:)``.
+	public convenience init(
+		map: MapboxMaps.MapView,
+		account: XweatherAccount,
+		slotOptions: SlotRegistryOptions = SlotRegistryOptions()
+	) {
+		self.init(map: map.mapboxMap, window: map.window, account: account, slotOptions: slotOptions)
 	}
 	
 	/// Initializes the map controller with a Mapbox map, optional window, and account.
@@ -51,12 +57,20 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 	///   - map: The underlying Mapbox map instance.
 	///   - window: An optional window for context.
 	///   - account: The associated Xweather account.
-	public override init(map: MapboxMaps.MapboxMap, window: UIWindow? = nil, account: XweatherAccount) {
-		super.init(map: map, window: window, account: account)
+	///   - slotOptions: Configuration for the layer-ordering slots. See
+	///     ``MapController/init(map:window:account:slotOptions:)``.
+	public override init(
+		map: MapboxMaps.MapboxMap,
+		window: UIWindow? = nil,
+		account: XweatherAccount,
+		slotOptions: SlotRegistryOptions = SlotRegistryOptions()
+	) {
+		super.init(map: map, window: window, account: account, slotOptions: slotOptions)
 		
 		self.map.onStyleLoaded.observe { [weak self] loaded in
-			guard let self = self else { return }
-			self.updateManagedLayersForStyle()
+			Task { @MainActor [weak self] in
+				self?.updateManagedLayersForStyle()
+			}
 		}.store(in: &mapboxCancellables)
 		
 		self.map.onCameraChanged.observe { [weak self] _ in
@@ -101,7 +115,11 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 		}
 	}
 	
+	@MainActor
 	private func superInit() {
+		// The fences have to be on the style before the first add resolves an anchor against
+		// them.
+		materializeSlotSentinels()
 		// Pulled into a local function due to:
 		// 'Using 'super' in a closure where 'self' is explicitly captured is not yet supported'
 		super.initialize()
@@ -114,6 +132,7 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 	/// - Throws: Errors thrown by Mapbox style mutation.
 	override public func moveLayer(id: String, beforeId: String?) throws {
 		try super.moveLayer(id: id, beforeId: beforeId)
+		let beforeId = hostBeforeId(forMovingLayerId: id, beforeId: beforeId)
 		guard map.layerExists(withId: id) else { return }
 
 		// MapsGL Metal layers are bridged as persistent Mapbox `CustomLayer`s. Mapbox's
@@ -139,9 +158,11 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 		invalidateLayerOrder()
 	}
 
-	/// The Mapbox style's layer identifiers in draw order, bottom-most first.
+	/// The Mapbox style's layer identifiers in draw order, bottom-most first, excluding
+	/// MapsGL's own slot sentinels — they mark slot ceilings and draw nothing, so nothing that
+	/// reasons about draw order should see them.
 	public override func styleLayerOrder() -> [String] {
-		map.allLayerIdentifiers.map(\.id)
+		map.allLayerIdentifiers.map(\.id).filter { !SlotId.isSentinelStyleLayerId($0) }
 	}
 
 	// MARK: Adding/Removing MapsGL Resources
@@ -206,7 +227,13 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 	}
 	
 	/// Syncs mask and managed layers with the current style, re-applying cached placements as needed.
+	///
+	/// The new style brings its own layers and none of MapsGL's sentinels, so the fences are
+	/// rebuilt and repositioned first — a cached placement naming one then resolves against a
+	/// fence that is already where the new style's ceiling puts it.
+	@MainActor
 	private func updateManagedLayersForStyle() {
+		materializeSlotSentinels()
 		placementByLayerId.keys.forEach { id in
 			guard self.map.layerExists(withId: id) else { return }
 			do {
@@ -217,9 +244,160 @@ public final class MapboxMapController : MapController<MapboxMaps.MapboxMap> {
 				Logger.map.error("Failed to update placement for layer `\(id)`: \(error.localizedDescription)")
 			}
 		}
+		// A cached placement is the anchor resolved against the *previous* style — right for a
+		// layer anchored to a fence or to a MapsGL sibling, stale for one placed before any
+		// style had loaded, and resolved against a different ceiling for `underlay`. Re-anchor
+		// the slotted layers from their slots; the pins above stand for everything else.
+		try? reprojectSlots()
 		// A new style brings its own layers, and the re-applied placements above move
 		// MapsGL's within them.
 		invalidateLayerOrder()
+	}
+	
+	// MARK: Layer Ordering Slots
+	
+	/// Materializes the per-slot sentinel layers and positions them, then re-anchors every
+	/// slotted layer against the fences that moved.
+	///
+	/// Repositioning a sentinel does not carry the layers that were inserted below it, so a
+	/// fence move is always followed by a reprojection.
+	public override func slotsDidChange() {
+		guard !isProjectingSlots else { return }
+		materializeSlotSentinels()
+		super.slotsDidChange()
+	}
+	
+	/// The host anchor for a layer at `rank` within `slot`, resolved against the loaded style.
+	///
+	/// Precedence: the lowest-ranked same-slot sibling above it that the style holds; this
+	/// slot's own fence; the slot's ceiling, when the style holds it; the fence of the nearest
+	/// slot above; otherwise the top of the style.
+	///
+	/// A layer in a higher slot is never a candidate — anchoring to one would lift this layer
+	/// over its own slot's ceiling. The fences exist so a lower slot has something stable to
+	/// hang from instead.
+	public override func resolveHostAnchor(forLayerId id: String, slot: SlotId, rank: Int) -> String? {
+		if let siblingId = siblingOnStyle(in: slot, above: rank, excluding: id) {
+			return siblingId
+		}
+		
+		let sentinelId = slot.sentinelStyleLayerId
+		if map.layerExists(withId: sentinelId) {
+			return sentinelId
+		}
+		
+		if let ceilingId = getSlotHostBeforeId(slot), map.layerExists(withId: ceilingId) {
+			return ceilingId
+		}
+		
+		return firstSentinelOnStyle(above: slot)
+	}
+	
+	/// The slot's configured ceiling, falling back for ``SlotId/underlay`` to the loaded
+	/// style's bottom-most admin boundary — which is what puts weather layers under the
+	/// basemap's borders without the caller naming a layer.
+	public override func getSlotHostBeforeId(_ id: SlotId) -> String? {
+		if let configuredId = super.getSlotHostBeforeId(id) {
+			return configuredId
+		}
+		guard id == .underlay else { return nil }
+		return map.bottomMostAdminBoundaryLayerId()
+	}
+	
+	/// The lowest-ranked layer in `slot` ranked above `rank` that the style actually holds.
+	/// A slotted layer whose style layer is absent — added before the style loaded, or dropped
+	/// by a style change — is skipped rather than anchored to.
+	@MainActor
+	private func siblingOnStyle(in slot: SlotId, above rank: Int, excluding id: String) -> String? {
+		slotSiblingIds(above: id, in: slot, rank: rank).first { map.layerExists(withId: $0) }
+	}
+	
+	/// The sentinel of the nearest slot above `slot` that the style holds.
+	@MainActor
+	private func firstSentinelOnStyle(above slot: SlotId) -> String? {
+		let order = listSlots().map(\.id)
+		guard let index = order.firstIndex(of: slot) else { return nil }
+		return order[(index + 1)...]
+			.map(\.sentinelStyleLayerId)
+			.first { map.layerExists(withId: $0) }
+	}
+	
+	/// Adds any missing slot sentinel to the style, then positions them all.
+	///
+	/// A sentinel is a hidden background layer marking one slot's ceiling. Layers are anchored
+	/// below their own slot's sentinel, so adding one layer never has to re-insert the others,
+	/// and the id is stable across style changes — which is what lets a cached placement
+	/// survive one.
+	@MainActor
+	private func materializeSlotSentinels() {
+		guard map.isStyleLoaded else { return }
+		
+		for slotId in listSlots().map(\.id) {
+			let sentinelId = slotId.sentinelStyleLayerId
+			guard !map.layerExists(withId: sentinelId) else { continue }
+			var sentinel = MapboxMaps.BackgroundLayer(id: sentinelId)
+			sentinel.visibility = .constant(.none)
+			sentinel.backgroundOpacity = .constant(0)
+			do {
+				try map.addPersistentLayer(sentinel, layerPosition: .default)
+			} catch {
+				Logger.map.error("Failed to add slot sentinel `\(sentinelId)`: \(error.localizedDescription)")
+			}
+		}
+		
+		positionSlotSentinels()
+	}
+	
+	/// Moves each sentinel to its slot's ceiling and applies the slot's Mapbox Standard band.
+	///
+	/// Walks the slots top → bottom so a lower slot's fence can hang from one already in
+	/// place: a slot with no ceiling of its own sits directly below the fence above it.
+	@MainActor
+	private func positionSlotSentinels() {
+		guard map.isStyleLoaded else { return }
+		
+		for slotId in listSlots().map(\.id).reversed() {
+			let sentinelId = slotId.sentinelStyleLayerId
+			guard map.layerExists(withId: sentinelId) else { continue }
+			do {
+				try map.moveLayer(withId: sentinelId, to: sentinelPosition(for: slotId))
+				let standardSlot = mapboxStandardSlot(for: slotId)
+				try map.updateLayer(withId: sentinelId, type: MapboxMaps.BackgroundLayer.self) { layer in
+					layer.slot = standardSlot
+				}
+			} catch {
+				Logger.map.error("Failed to position slot sentinel `\(sentinelId)`: \(error.localizedDescription)")
+			}
+		}
+	}
+	
+	/// Where a slot's sentinel belongs: below the slot's ceiling when the style holds one,
+	/// otherwise below the fence of the nearest slot above, otherwise at the top of the style.
+	@MainActor
+	private func sentinelPosition(for slotId: SlotId) -> MapboxMaps.LayerPosition {
+		if let ceilingId = getSlotHostBeforeId(slotId), map.layerExists(withId: ceilingId) {
+			return .below(ceilingId)
+		}
+		if let aboveId = firstSentinelOnStyle(above: slotId) {
+			return .below(aboveId)
+		}
+		return .default
+	}
+	
+	/// The Mapbox Standard band a slot's layers belong to, or `nil` when the loaded style
+	/// advertises no slots — which is every classic style.
+	///
+	/// `underlay` maps to `middle` (above the basemap's polygons and lines, below its labels);
+	/// every other slot maps to `top`. A slot definition's own
+	/// ``SlotDefinition/mapboxStandardSlot`` overrides that.
+	@MainActor
+	private func mapboxStandardSlot(for slotId: SlotId) -> MapboxMaps.Slot? {
+		let requested = listSlots().first { $0.id == slotId }?.mapboxStandardSlot
+			?? (slotId == .underlay ? .middle : .top)
+		guard let slot = MapboxMaps.Slot(rawValue: requested.rawValue),
+			map.allSlotIdentifiers.contains(slot)
+		else { return nil }
+		return slot
 	}
 	
 	// MARK: MapsGL Layer Bridge
@@ -405,7 +583,7 @@ extension MapboxMapController: RenderedFeatureQuerying {
 extension MapboxMapController {
 	/// Executes a closure once the Mapbox style is loaded, immediately if already loaded.
 	/// Ensures callbacks are invoked on the main actor.
-	private func doEnsuringStyleLoaded(_ closure: @escaping () -> Void) {
+	private func doEnsuringStyleLoaded(_ closure: @escaping @MainActor () -> Void) {
 		if self.isStyleLoaded {
 			Task { @MainActor in
 				closure()

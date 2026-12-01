@@ -46,17 +46,6 @@ enum DemoMapProvider {
         mapView.setCenter(coordinate, zoomLevel: zoom, animated: true)
     }
 
-    /// Layer id that a weather layer for `layerCode` should be inserted below, or `nil` to insert it above every existing layer.
-    ///
-    /// Data-query text layers are inserted at the top of the stack so their values draw over the base style's own
-    /// vector content (roads, boundaries, labels) rather than underneath it.
-    static func weatherLayerInsertBeforeId(
-        for mapController: DemoMapController,
-        layerCode: WeatherService.LayerCode
-    ) -> String? {
-        layerCode.isDataQueryTextLayer ? nil : defaultWeatherLayerInsertBeforeId(for: mapController)
-    }
-
     /// Shows or hides the base style's place-name/POI label layers, i.e. the symbol layers that carry a text field.
     static func setPlaceLabelLayersVisible(_ visible: Bool, for mapController: DemoMapController) {
         guard let style = mapController.map.style else {
@@ -66,40 +55,6 @@ enum DemoMapProvider {
         for case let layer as MLNSymbolStyleLayer in style.layers where layer.text != nil {
             layer.isVisible = visible
         }
-    }
-
-    static func defaultWeatherLayerInsertBeforeId(for mapController: DemoMapController) -> String? {
-        guard let style = mapController.map.style else {
-            return nil
-        }
-
-        let layers = style.layers
-        let lastRoadLayerIndex = layers.lastIndex(where: { layer in
-            guard layer is MLNLineStyleLayer else {
-                return false
-            }
-
-            let identifier = layer.identifier.lowercased()
-            return identifier.contains("road")
-                || identifier.contains("bridge")
-                || identifier.contains("tunnel")
-        })
-
-        if let lastRoadLayerIndex {
-            return layers[(lastRoadLayerIndex + 1)...].first(where: {
-                guard let layer = $0 as? MLNSymbolStyleLayer else {
-                    return false
-                }
-                return layer.text != nil
-            })?.identifier
-        }
-
-        return layers.first(where: {
-            guard let layer = $0 as? MLNSymbolStyleLayer else {
-                return false
-            }
-            return layer.text != nil
-        })?.identifier
     }
 }
 

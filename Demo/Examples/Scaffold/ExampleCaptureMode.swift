@@ -30,10 +30,14 @@ import UIKit
 ///   a screenshot shows what the example draws rather than how you drive it.
 ///   Legends stay: they explain the map.
 /// - `-exampleLayers <codes>` — comma-separated weather layer codes for the layer
-///   browser to open on, in place of its own default selection. They stack in the
-///   order given, so the last one draws on top.
+///   browser to open on, in place of its own default selection. Layers that share
+///   an ordering slot stack in the order given, so the last of them draws on top.
 /// - `-exampleCamera <lat>,<lon>,<zoom>` — where the map starts, in place of the
 ///   example's own framing.
+/// - `-exampleInspect <lat>,<lon>` — once the map settles, open the data inspector
+///   at this coordinate and report ready after its callout fills in. Needs an
+///   example that installs the inspector. Defaults to the example's own
+///   ``Example/captureInspect``.
 enum ExampleCaptureMode {
     /// The slug passed on the command line, if any.
     static let slug: String? = {
@@ -49,9 +53,7 @@ enum ExampleCaptureMode {
             return nil
         }
 
-        let match = ExampleCatalog.categories
-            .flatMap { $0.examples }
-            .first { $0.slug == slug }
+        let match = ExampleCatalog.example(slug: slug)
 
         if match == nil {
             Logger(type: ExampleCaptureMode.self).error("No example with slug \"\(slug)\"; starting on the list.")
@@ -124,6 +126,35 @@ enum ExampleCaptureMode {
         let zoom: Double
     }
 
+    /// Where to open the data inspector once the map settles — the command line's
+    /// `-exampleInspect`, else the example's ``Example/captureInspect`` — or `nil` to
+    /// leave it closed.
+    static let inspectCoordinate: CLLocationCoordinate2D? = {
+        guard slug != nil else {
+            return nil
+        }
+        guard let value = UserDefaults.standard.string(forKey: "exampleInspect") else {
+            return example?.captureInspect
+        }
+
+        let parts = value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count == 2 else {
+            Logger(type: ExampleCaptureMode.self).error("Expected -exampleInspect <lat>,<lon>; got \"\(value)\".")
+            return nil
+        }
+
+        return CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])
+    }()
+
+    /// Records the example's map controller, so ``inspectCoordinate`` has an
+    /// inspector to open. Call from the scaffold that creates the controller.
+    static func didAttach(_ mapController: DemoMapController) {
+        guard slug != nil else {
+            return
+        }
+        self.mapController = mapController
+    }
+
     /// Starts the clocks. Call once, when the example's screen appears.
     ///
     /// Two of them, because an example can fail to settle in two opposite ways.
@@ -183,6 +214,10 @@ enum ExampleCaptureMode {
     private static let silenceSeconds = seconds(forKey: "exampleSilenceSeconds", default: 12)
     private static let deadlineSeconds = seconds(forKey: "exampleReadyDeadline", default: 30)
 
+    /// How long the inspector callout gets to run its query and lay out.
+    private static let inspectSettleSeconds: TimeInterval = 2
+
+    private static weak var mapController: DemoMapController?
     private static var quietGeneration = 0
     private static var didStart = false
     private static var didReportLoadState = false
@@ -239,6 +274,18 @@ enum ExampleCaptureMode {
         }
         didSignal = true
 
+        guard let coordinate = inspectCoordinate, let mapController else {
+            printReadyLine(slug: slug)
+            return
+        }
+
+        MainActor.assumeIsolated {
+            mapController.dataInspector?.show(at: mapController.point(for: coordinate), coordinate: coordinate)
+        }
+        after(inspectSettleSeconds) { printReadyLine(slug: slug) }
+    }
+
+    private static func printReadyLine(slug: String) {
         let insets = horizontalSafeAreaPixels()
         print("\(readyMarker) \(slug) insets=\(insets.leading),\(insets.trailing)")
         fflush(stdout)

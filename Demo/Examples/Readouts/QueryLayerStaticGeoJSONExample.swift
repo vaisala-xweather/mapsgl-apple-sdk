@@ -55,11 +55,7 @@ struct QueryLayerStaticGeoJSONExample: View {
                 var winds = WeatherService.WindSpeeds(service: mapController.service)
                 winds.layer.quality = .high
 
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .windSpeeds
-                )
-                try mapController.addWeatherLayer(config: winds, beforeId: beforeId)
+                try mapController.addWeatherLayer(config: winds)
 
                 DemoMapProvider.setPlaceLabelLayersVisible(false, for: mapController)
 

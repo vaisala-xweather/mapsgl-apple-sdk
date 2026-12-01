@@ -25,11 +25,7 @@ struct TimelineControlsExample: View {
     var body: some View {
         ExampleMapView(center: CLLocationCoordinate2D(latitude: 40, longitude: -85.5), zoom: 3) { mapController, subscriptions in
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .temperatures
-                )
-                try mapController.addWeatherLayer(for: .temperatures, beforeId: beforeId)
+                try mapController.addWeatherLayer(for: .temperatures)
             } catch {
                 print("Failed to add the temperatures layer: \(error)")
             }

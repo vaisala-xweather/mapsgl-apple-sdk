@@ -78,11 +78,7 @@ struct CustomHeatIndexLegendExample: View {
         }
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .heatIndex
-            )
-            try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+            try mapController.addWeatherLayer(config: config)
         } catch {
             print("Failed to add the heat index layer: \(error)")
         }

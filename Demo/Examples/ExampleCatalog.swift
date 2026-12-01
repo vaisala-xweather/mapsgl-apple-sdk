@@ -3,6 +3,7 @@
 //  Demo
 //
 
+import CoreLocation
 import Foundation
 
 /// Every example the demo app ships, in the order the browser and the published
@@ -31,7 +32,7 @@ enum ExampleCatalog {
             Example(
                 slug: "weather-layer-explorer",
                 title: "Weather layer explorer",
-                summary: "Browse every weather layer, with timeline playback, legends, and data inspection.",
+                summary: "Browse every weather layer and forecast model, with timeline playback, legends, and data inspection.",
                 isDocumented: false
             ) {
                 LayerBrowserExample()
@@ -110,7 +111,8 @@ enum ExampleCatalog {
     )
 
     /// Vector layers, where both the styling and the choice of what to draw are
-    /// expressions evaluated against each feature's own properties.
+    /// expressions evaluated against each feature's own properties, and where the
+    /// weather layers sit among the basemap's own features.
     static let features = ExampleCategory(
         title: "Features & Filtering",
         examples: [
@@ -134,6 +136,13 @@ enum ExampleCatalog {
                 summary: "Draw a subset of a layer's features with a filter expression."
             ) {
                 FilterAlertsExample()
+            },
+            Example(
+                slug: "layer-ordering",
+                title: "Control layer ordering",
+                summary: "Draw the basemap's roads over the weather by pinning a slot, and move a layer between slots."
+            ) {
+                LayerOrderingExample()
             }
         ]
     )
@@ -161,19 +170,35 @@ enum ExampleCatalog {
                 summary: "Fetch every frame up front so the first loop plays without stalling."
             ) {
                 PreloadAnimationDataExample()
+            },
+            Example(
+                slug: "time-series-operations",
+                title: "Accumulate over the timeline",
+                summary: "Sum or take the maximum of a layer's data across the timeline, overall or per day."
+            ) {
+                TimeSeriesOperationsExample()
+            },
+            Example(
+                slug: "day-night-overlay",
+                title: "Day/night terminator",
+                summary: "Shade the night side of the map in twilight bands that follow the timeline."
+            ) {
+                DayNightOverlayExample()
             }
         ]
     )
 
     /// Reading values back off the map: the legend and inspector controls, the units
-    /// those values are displayed in, and layers that label points with sampled data.
+    /// those values are displayed in, layers that label points with sampled data, and
+    /// forecast models compared side by side.
     static let readouts = ExampleCategory(
         title: "Legends, Units & Readouts",
         examples: [
             Example(
                 slug: "legend-and-inspector",
                 title: "Legend and data inspector",
-                summary: "Add the SDK's legend and tap-to-inspect controls, and query values directly."
+                summary: "Add the SDK's legend and tap-to-inspect controls, and query values directly.",
+                captureInspect: CLLocationCoordinate2D(latitude: 41.2, longitude: -98.5)
             ) {
                 LegendAndInspectorExample()
             },
@@ -204,6 +229,14 @@ enum ExampleCatalog {
                 summary: "Sample wind speeds at points you supply, labelled with their place names."
             ) {
                 QueryLayerStaticGeoJSONExample()
+            },
+            Example(
+                slug: "forecast-model-layer",
+                title: "Compare forecast models",
+                summary: "Toggle forecast models' temperatures on and off, comparing global and regional coverage.",
+                captureInspect: CLLocationCoordinate2D(latitude: 41.5, longitude: -97)
+            ) {
+                ForecastModelLayerExample()
             }
         ]
     )
@@ -243,6 +276,14 @@ enum ExampleCatalog {
             }
         ]
     )
+
+    /// The example whose slug is `slug`, if there is one.
+    static func example(slug: String) -> Example? {
+        categories
+            .lazy
+            .flatMap { $0.examples }
+            .first { $0.slug == slug }
+    }
 
     /// Categories with only the examples matching `term`, dropping any that empty out.
     static func filtered(by term: String) -> [ExampleCategory] {

@@ -60,11 +60,7 @@ struct WindSpeedCategoriesExample: View {
             )
 
             do {
-                let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                    for: mapController,
-                    layerCode: .windSpeeds
-                )
-                try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+                try mapController.addWeatherLayer(config: config)
             } catch {
                 print("Failed to add the wind speeds layer: \(error)")
             }

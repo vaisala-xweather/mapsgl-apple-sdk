@@ -85,11 +85,7 @@ struct CustomTemperatureColorsExample: View {
         )
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .temperatures
-            )
-            try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+            try mapController.addWeatherLayer(config: config)
         } catch {
             print("Failed to add the temperatures layer: \(error)")
         }

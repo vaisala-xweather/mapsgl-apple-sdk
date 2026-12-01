@@ -84,11 +84,7 @@ struct AdjustDrawRangeExample: View {
         config.layer.paint.sample.drawRange = Self.celsius(bounds[0])...Self.celsius(bounds[1])
 
         do {
-            let beforeId = DemoMapProvider.weatherLayerInsertBeforeId(
-                for: mapController,
-                layerCode: .temperatures
-            )
-            try mapController.addWeatherLayer(config: config, beforeId: beforeId)
+            try mapController.addWeatherLayer(config: config)
         } catch {
             print("Failed to add the temperatures layer: \(error)")
         }
