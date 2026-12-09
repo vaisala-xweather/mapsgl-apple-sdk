@@ -183,7 +183,7 @@ struct LayerBrowserExample : View {
 			activeLayerCodes = selectedLayerCodes
 
 			// Hide the base style's place-name labels while a data-query text layer is active, since the two visually compete.
-			let shouldHidePlaceLabels = selectedLayerCodes.contains { $0.isDataQueryTextLayer }
+			let shouldHidePlaceLabels = selectedLayerCodes.contains { $0.isDataQueryTextLayer(in: mapController.service) }
 			if placeLabelsHidden != shouldHidePlaceLabels {
 				DemoMapProvider.setPlaceLabelLayersVisible(!shouldHidePlaceLabels, for: mapController)
 				placeLabelsHidden = shouldHidePlaceLabels
