@@ -554,6 +554,12 @@ public final class MapLibreMapController : MapController<MapLibre.MLNMapView> {
 		let tapGestureTarget = MapLibreTapGestureTarget(owner: self)
 		let tapGestureRecognizer = UITapGestureRecognizer(target: tapGestureTarget, action: #selector(MapLibreTapGestureTarget.handleMapTap(_:)))
 		tapGestureRecognizer.cancelsTouchesInView = false
+		// A map tap waits for the map's multi-tap recognizers (double tap to zoom) to fail, so the
+		// first tap of a double tap isn't forwarded as a map tap.
+		for case let recognizer as UITapGestureRecognizer in map.gestureRecognizers ?? []
+		where recognizer.numberOfTapsRequired > 1 {
+			tapGestureRecognizer.require(toFail: recognizer)
+		}
 		map.addGestureRecognizer(tapGestureRecognizer)
 		self.tapGestureTarget = tapGestureTarget
 		self.tapGestureRecognizer = tapGestureRecognizer

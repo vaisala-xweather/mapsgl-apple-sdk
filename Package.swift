@@ -4,11 +4,11 @@
 import PackageDescription
 
 let repositoryPath = "vaisala-xweather/mapsgl-apple-sdk"
-let version: Version = "1.9.0"
+let version: Version = "1.9.1"
 let xcframeworkChecksums = (
-    core: "2a6e24c2e3a6284246945e10212a788abb038973a4ef6e4001305212886c756b",
-    renderer: "e227212c372aadd51847950ed34eadf971d866aea078093b0f31f5a1e4b7a6ca",
-    maps: "56277ec772c626fe851ba8f8e269d190078d3a242c786211144f11a2eddcbf90"
+    core: "75aca3c94be522edba5f50b1708737275cbbc13c4d0bea8ddf925ea8f3c3c412",
+    renderer: "218dd18a0c4c943727856d2ec121b57d89cc6f1d3a2601bba88c74aea29e5e96",
+    maps: "62d84fb44d566b50633c4f8778d7e47ff14314d5e008e6bf727dfd235fa1d716"
 )
 
 let package = Package(

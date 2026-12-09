@@ -17,9 +17,18 @@ class WeatherLayersModel : ObservableObject {
 }
 
 extension WeatherService.LayerCode {
-	/// Whether this is a data-query text layer (e.g. temperature/wind-speed values at point locations), which visually competes with the base map's own place-name labels.
-	var isDataQueryTextLayer: Bool {
-		rawValue.hasSuffix("-text")
+	/// Whether this layer draws data-query text (e.g. temperature/wind-speed values at point locations), which visually competes with the base map's own place-name labels.
+	///
+	/// Decided by the layer's configuration, not its code: `waterways-text` is a `-text` code that labels the base map itself.
+	func isDataQueryTextLayer(in service: WeatherService) -> Bool {
+		switch service.layerConfiguration(for: self) {
+		case let composite as any CompositeWeatherLayerConfiguration:
+			composite.layers.contains { $0.layer is DataQueryLayerDescriptor }
+		case let config as any WeatherLayerConfiguration:
+			config.layer is DataQueryLayerDescriptor
+		default:
+			false
+		}
 	}
 }
 
