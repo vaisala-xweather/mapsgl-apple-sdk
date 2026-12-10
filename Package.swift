@@ -4,11 +4,11 @@
 import PackageDescription
 
 let repositoryPath = "vaisala-xweather/mapsgl-apple-sdk"
-let version: Version = "1.9.1"
+let version: Version = "1.9.2"
 let xcframeworkChecksums = (
-    core: "75aca3c94be522edba5f50b1708737275cbbc13c4d0bea8ddf925ea8f3c3c412",
-    renderer: "218dd18a0c4c943727856d2ec121b57d89cc6f1d3a2601bba88c74aea29e5e96",
-    maps: "62d84fb44d566b50633c4f8778d7e47ff14314d5e008e6bf727dfd235fa1d716"
+    core: "f1e2c85a8eb1eb9f9aa2f40d17ec179f957b71182dc8bb88ca50bd4a5564deab",
+    renderer: "0da854fc7048c59500f2f3520b92ad1f33112262de7e7120efd94ee5ca230a26",
+    maps: "5195a09b96383ca01c4f05b63db746c32213d0c9e48e46dd54119f9d41e50200"
 )
 
 let package = Package(
@@ -23,7 +23,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/mapbox/mapbox-maps-ios.git", "11.0.0-0"..<"12.0.0"),
-        .package(url: "https://github.com/mapbox/turf-swift.git", exact: "4.0.0"),
+        .package(url: "https://github.com/mapbox/turf-swift.git", from: "4.0.0"),
     ],
     targets: [
         .binaryTarget(name: "MapsGLCore",
